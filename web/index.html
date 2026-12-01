@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="Dashboard peta dan statistik tutupan lahan Kalimantan Indonesia, 2010–2024.">
   <title>Kalimantan Land Cover Explorer</title>
-  <link rel="stylesheet" href="./style.css?v=dark-5">
+  <link rel="stylesheet" href="./style.css?v=perf-4">
 </head>
 <body>
   <a class="skip-link" href="#explorer">Langsung ke dashboard</a>
@@ -16,7 +16,7 @@
   <main>
     <p id="startup" class="notice" role="status">Menyiapkan peta dan statistik wilayah…</p>
     <p id="data-availability" class="availability" hidden>Anda melihat pilot 2010 &amp; 2024. Paket tahunan R2 belum tersedia; grafik hanya menghubungkan dua tahun pengamatan.</p>
-    <section class="filterbar panel" aria-label="Pengaturan dashboard" id="filters" hidden>
+    <section class="filterbar panel" aria-label="Pengaturan dashboard" id="filters">
       <div class="filter-field"><label for="province">Provinsi</label><select id="province"><option value="">Seluruh Kalimantan</option></select></div>
       <div class="filter-field"><label for="district">Kabupaten / kota</label><select id="district" disabled aria-describedby="district-hint"><option value="">Semua kabupaten/kota</option></select><span id="district-hint" class="sr-only">Pilih provinsi untuk melihat kabupaten/kota.</span></div>
       <div class="filter-field mode-field"><label for="mode">Tampilan peta</label><select id="mode" aria-describedby="mode-help"><option value="annual">Tutupan lahan</option><option value="change">Perubahan antartahun</option></select><span id="mode-help" class="sr-only">Lihat jenis tutupan lahan pada satu tahun.</span></div>
@@ -29,16 +29,16 @@
       </div>
       <p class="filter-tip">Pilih wilayah untuk menyinkronkan<br>peta, indikator, dan grafik.</p>
     </section>
-    <div id="explorer" class="workspace" hidden>
+    <div id="explorer" class="workspace" aria-busy="true">
       <aside class="overview panel" aria-labelledby="stats-title">
-        <div class="panel-heading"><p class="eyebrow">RINGKASAN WILAYAH</p><h2 id="stats-title">Kalimantan Indonesia</h2></div>
+        <div class="panel-heading"><p class="eyebrow">RINGKASAN WILAYAH</p><h2 id="stats-title">Tutupan lahan 2024 · Kalimantan Indonesia</h2></div>
         <p id="stats-status" role="status"></p>
         <div id="cards" class="cards"></div>
         <p id="insight" class="insight" hidden></p>
         <details class="legend" open><summary>Legenda peta <span class="field-hint">Arti warna</span></summary><ul id="legend"></ul></details>
       </aside>
       <section class="panel map-panel" aria-labelledby="map-title">
-        <div class="map-heading"><div><p class="eyebrow">PETA INTERAKTIF</p><h2 id="map-title"></h2></div><span id="map-mode" class="badge"></span></div>
+        <div class="map-heading"><div><p class="eyebrow">PETA INTERAKTIF</p><h2 id="map-title">Kalimantan Indonesia</h2></div><span id="map-mode" class="badge">Tutupan lahan 2024</span></div>
         <div class="map-viewport">
           <canvas id="map" aria-label="Peta tutupan lahan. Gunakan tombol untuk memperbesar atau mengecilkan peta." role="img"></canvas>
           <div class="map-tools" aria-label="Navigasi peta"><button id="zoom-in" type="button" aria-label="Perbesar peta">+</button><button id="zoom-out" type="button" aria-label="Perkecil peta">−</button><button id="fit" type="button" title="Kembalikan peta ke seluruh wilayah terpilih" aria-label="Pas wilayah">⌖</button></div>
@@ -66,7 +66,7 @@
     </details>
     <footer class="site-footer"><span id="data-release">Kalimantan Land Cover Explorer</span><span>Statistik ~30 m · Peta ~300 m <span class="footer-separator">|</span> <span id="selection-caption">Kalimantan Indonesia</span></span></footer>
   </main>
-  <script type="module" src="./app.mjs?v=dark-5"></script>
+  <script type="module" src="./app.mjs?v=perf-4"></script>
 </body>
 </html>
 

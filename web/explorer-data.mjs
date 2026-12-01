@@ -1,12 +1,12 @@
 import {loadR1} from "./r1-data.mjs";
-import {loadR2} from "./r2-data.mjs";
-import {loadPairs} from "./raster-map.mjs";
+import {loadR2} from "./r2-data.mjs?v=perf-3";
+import {loadPairs} from "./raster-map.mjs?v=perf-3";
 
 // Only fall back when R2 is absent. A malformed published R2 must show an error.
 export async function loadExplorer() {
   const r2Url = new URL("./public/data/r2/manifest.json", import.meta.url);
   const response = await fetch(r2Url);
-  if (response.ok) return loadR2(r2Url);
+  if (response.ok) return loadR2(r2Url, await response.json());
   if (response.status !== 404) throw new Error(`Manifest R2 gagal dimuat (${response.status}).`);
   const url = new URL("./public/data/r1/manifest.json", import.meta.url);
   const source = await loadR1(url);
@@ -20,6 +20,9 @@ export async function loadExplorer() {
         annual_valid_ha: Object.fromEntries(source.manifest.years.map(year => [year, stats.summary[`valid_${year}_ha`]])),
         pairs: {"2010_2024": {summary: stats.summary, transition_area_ha: stats.transition_area_ha}},
       };
+    },
+    async getPairs(id) {
+      return (await this.getStats(id)).pairs;
     },
     async getRasterPair(before, after) {
       if (![before, after].every(year => source.manifest.years.includes(year)) || before > after) {

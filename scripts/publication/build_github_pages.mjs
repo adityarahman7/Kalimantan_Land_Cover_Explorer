@@ -16,6 +16,7 @@ const referenced = new Set([
   ...Object.values(manifest.boundaries).map(item => item.path),
   ...Object.values(manifest.raster.year_paths),
   ...manifest.region_index.map(item => item.stats),
+  ...manifest.region_index.filter(item => item.pairs).map(item => item.pairs),
 ]);
 await mkdir(out, {recursive: true});
 for (const entry of await readdir(web, {withFileTypes: true})) {
@@ -39,7 +40,7 @@ for (const relative of referenced) {
     for (const value of pixels) if (!codes.has(value)) throw new Error(`Kode raster salah: ${relative}`);
   } else {
     const value = JSON.parse(buffer.toString('utf8'));
-    const region = manifest.region_index.find(item => item.stats === relative);
+    const region = manifest.region_index.find(item => item.stats === relative || item.pairs === relative);
     if (region && value.region_id !== region.region_id) throw new Error(`ID statistik salah: ${relative}`);
   }
   const target = path.join(out, 'public/data/r2', relative);

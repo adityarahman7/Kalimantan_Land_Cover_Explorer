@@ -1,6 +1,6 @@
-import {loadExplorer} from "./explorer-data.mjs";
+import {loadExplorer} from "./explorer-data.mjs?v=perf-3";
 import {renderTrend} from "./trend-chart.mjs?v=dark-4";
-import {createMap} from "./raster-map.mjs?v=dark-4";
+import {createMap} from "./raster-map.mjs?v=perf-3";
 import {areaUnit, formatArea} from "./area-units.mjs";
 
 const $ = id => document.getElementById(id);
@@ -39,31 +39,46 @@ async function initialize() {
   try {
     const data = await loadExplorer();
     const {manifest} = data;
-    const levels = Object.keys(manifest.boundaries);
-    const [pairs, ...collections] = await Promise.all([
-      data.getRasterPair(2010, 2024),
-      ...levels.map(level => data.getBoundaries(level)),
-    ]);
-    const boundaries = collections.flatMap(({features}, index) => {
-      const level = levels[index];
-      return features.map(({geometry, properties}) => ({
-        level, geometry, id: properties[manifest.boundaries[level].id_field],
-      }));
-    });
-    const map = createMap($("map"), manifest.raster, pairs, boundaries);
-    fetch(new URL("./public/context/regional-land.geojson", import.meta.url))
-      .then(response => { if (!response.ok) throw new Error("Basemap tidak tersedia"); return response.json(); })
-      .then(context => { map.setBasemap(context); $("basemap-status").textContent = "Natural Earth · konteks regional"; })
-      .catch(() => { $("basemap-status").textContent = "Basemap konteks tidak tersedia"; });
-    connect(data, map);
+    // District outlines load only when a district can be chosen; AOI and provinces draw the first view.
+    const loadLevels = levels => Promise.all(levels.map(level => data.getBoundaries(level).then(({features}) =>
+      features.map(({geometry, properties}) => ({level, geometry, id: properties[manifest.boundaries[level].id_field]})))))
+      .then(groups => groups.flat());
+    const initialLevels = Object.keys(manifest.boundaries).filter(level => level !== "district");
+    let mapPromise;
+    const mapReady = () => mapPromise ??= loadLevels(initialLevels)
+      .then(boundaries => createMap($("map"), manifest.raster, null, boundaries))
+      .catch(error => { mapPromise = undefined; throw error; });
+    mapReady().catch(() => {});
+    let districts;
+    const loadDistricts = () => {
+      if (!Object.hasOwn(manifest.boundaries, "district")) return mapReady();
+      districts ??= Promise.all([mapReady(), loadLevels(["district"])])
+        .then(([map, boundaries]) => { map.addBoundaries(boundaries); return map; })
+        .catch(error => { districts = undefined; throw error; });
+      return districts;
+    };
+    let basemapRequested = false;
+    const loadBasemap = map => {
+      if (basemapRequested) return;
+      basemapRequested = true;
+      fetch(new URL("./public/context/regional-land.geojson", import.meta.url))
+        .then(response => { if (!response.ok) throw new Error("Basemap tidak tersedia"); return response.json(); })
+        .then(context => { map.setBasemap(context); $("basemap-status").textContent = "Natural Earth · konteks regional"; })
+        .catch(() => { $("basemap-status").textContent = "Basemap konteks tidak tersedia"; });
+    };
+    connect(data, {mapReady, loadDistricts, loadBasemap});
     $("startup").hidden = true;
   } catch (error) {
+    // The layout shell is visible from the first paint; hide it when the data package cannot load.
+    $("filters").hidden = true;
+    $("explorer").hidden = true;
     console.error(error);
     showRetry("startup", "Peta gagal dimuat. Periksa paket data lokal.", initialize);
   }
 }
 
-function connect(data, map) {
+function connect(data, {mapReady, loadDistricts, loadBasemap}) {
+  let map;
   const {manifest} = data;
   $("data-release").textContent = manifest.release === "R1" ? "Pilot R1 · 2010 & 2024" : "Data tahunan · 2010–2024";
   $("data-availability").hidden = manifest.release !== "R1";
@@ -75,12 +90,14 @@ function connect(data, map) {
   const districts = manifest.region_index.filter(region => region.region_level === "district");
   const classOptions = [["", "Semua kelas"], ...classes.map(({code, label}) => [code, label])];
   const statsCache = new Map();
+  const pairsCache = new Map();
   let request = 0;
   let regionId;
   let mapRegionId;
   let activeStats;
   let paletteKey;
   let activeRegion;
+  let pixelsReady = false;
   addOptions("province", [["", "Seluruh Kalimantan"], ...provinces.map(r => [r.region_id, r.region_name])]);
   addOptions("year", manifest.years.map(year => [year, year]));
   addOptions("from", classOptions);
@@ -100,8 +117,11 @@ function connect(data, map) {
   $("metadata").hidden = false;
   $("filters").hidden = false;
   $("explorer").hidden = false;
+  $("explorer").removeAttribute("aria-busy");
 
+  // Returns the pending map paint (if a new colouring was requested) so callers can wait for it.
   function refresh() {
+    let painting;
     const annual = $("mode").value === "annual";
     const year = Number($("year").value);
     const from = Number($("from").value);
@@ -132,7 +152,7 @@ function connect(data, map) {
       return item;
     }));
     const key = annual ? String(year) : `${first}/${last}/${from}/${to}`;
-    if (activeStats && key !== paletteKey) {
+    if (activeStats && pixelsReady && key !== paletteKey) {
       const colors = [];
       const codes = [manifest.raster.invalid_class, ...manifest.class_order];
       for (const before of codes) {
@@ -145,7 +165,7 @@ function connect(data, map) {
           colors.push([100 * before + after, color]);
         }
       }
-      map.paint(colors);
+      painting = map.paint(colors);
       paletteKey = key;
     }
 
@@ -155,7 +175,7 @@ function connect(data, map) {
     $("composition-bars").replaceChildren();
     $("chart-note").textContent = "";
     $("stats-table").hidden = true;
-    if (!activeStats) return;
+    if (!activeStats) return painting;
     const {summary, annual_area_ha: areas, transition_area_ha: matrix} = activeStats;
     const total = annual ? summary[`valid_${year}_ha`] : summary.valid_common_ha;
     const list = [];
@@ -225,6 +245,7 @@ function connect(data, map) {
       return row;
     }));
     $("stats-table").hidden = false;
+    return painting;
   }
 
   async function selectRegion() {
@@ -237,39 +258,53 @@ function connect(data, map) {
     regionId = id;
     activeStats = null;
     activeRegion = null;
+    pixelsReady = false;
     $("stats-status").textContent = "Memuat peta dan statistik…";
     $("map").style.visibility = "hidden";
     $("trend-chart").replaceChildren();
     $("trend-rows").replaceChildren();
     refresh();
+    // Start the map download now, but show statistics as soon as they arrive.
+    const level = regionById.get(id)?.region_level;
+    const mapLoad = Promise.all([level === "district" ? loadDistricts() : mapReady(), data.getRasterPair(before, after)]);
+    mapLoad.catch(() => {});
     try {
-      const [stats, pixels] = await Promise.all([
-        statsCache.get(id) ?? data.getStats(id), data.getRasterPair(before, after),
-      ]);
+      const [stats, pairs] = await Promise.all([statsCache.get(id) ?? data.getStats(id),
+        annual ? null : pairsCache.get(id) ?? data.getPairs(id)]);
       if (token !== request) return;
       statsCache.set(id, stats);
+      if (pairs) pairsCache.set(id, pairs);
       activeRegion = stats;
-      const paired = annual ? null : stats.pairs[`${before}_${after}`];
+      const paired = annual ? null : pairs[`${before}_${after}`];
       if (!annual && !paired) throw new Error("Statistik pasangan tahun tidak tersedia.");
       activeStats = {
         ...stats,
         summary: annual ? {...stats.summary, [`valid_${before}_ha`]: stats.annual_valid_ha[before]} : paired.summary,
         transition_area_ha: paired?.transition_area_ha,
       };
+      $("stats-status").textContent = "Memuat peta…";
+      refresh();
+      drawTrend();
+      const [readyMap, pixels] = await mapLoad;
+      if (token !== request) return;
+      map = readyMap;
       map.setPairs(pixels);
+      pixelsReady = true;
       if (changedRegion) {
         map.selectRegion(id);
         mapRegionId = id;
       }
       paletteKey = null;
       $("stats-status").textContent = "";
-      refresh();
+      await refresh();
+      if (token !== request) return;
       $("map").style.visibility = "visible";
-      drawTrend();
+      loadBasemap(map);
     } catch (error) {
       if (token !== request) return;
       activeStats = null;
       activeRegion = null;
+      pixelsReady = false;
       $("map").style.visibility = "hidden";
       $("trend-chart").replaceChildren();
       $("trend-rows").replaceChildren();
@@ -295,6 +330,7 @@ function connect(data, map) {
       ...districts.filter(r => r.province_id === province).map(r => [r.region_id, r.region_name])]);
     $("district").disabled = !province;
     $("district-hint").textContent = province ? "Persempit wilayah atau lihat seluruh provinsi." : "Pilih provinsi untuk melihat kabupaten/kota.";
+    if (province) loadDistricts().catch(() => {});
     selectRegion();
   });
   $("district").addEventListener("change", selectRegion);
@@ -322,7 +358,7 @@ function connect(data, map) {
       selectRegion();
     });
   }
-  $("fit").addEventListener("click", map.fit);
+  $("fit").addEventListener("click", () => map?.fit());
   $("reset").addEventListener("click", () => {
     $("province").value = "";
     addOptions("district", [["", "Semua kabupaten/kota"]]);
@@ -337,10 +373,10 @@ function connect(data, map) {
     $("to").value = "";
     $("chart-class").value = "35";
     selectRegion();
-    map.fit();
+    map?.fit();
   });
-  $("zoom-in").addEventListener("click", () => map.zoom(1.3));
-  $("zoom-out").addEventListener("click", () => map.zoom(1 / 1.3));
+  $("zoom-in").addEventListener("click", () => map?.zoom(1.3));
+  $("zoom-out").addEventListener("click", () => map?.zoom(1 / 1.3));
   selectRegion();
 }
 

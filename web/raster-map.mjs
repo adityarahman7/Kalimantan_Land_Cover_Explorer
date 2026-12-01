@@ -1,3 +1,5 @@
+import {rasterCall} from "./raster-client.mjs?v=perf-3";
+
 export async function loadPairs(url, raster) {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`Raster tampilan tidak tersedia (HTTP ${response.status}).`);
@@ -16,15 +18,12 @@ export function createMap(canvas, raster, pairs, boundaries) {
     throw new Error("Grid raster tampilan tidak didukung.");
   }
 
-  const image = document.createElement("canvas");
-  image.width = width;
-  image.height = height;
-  const imageContext = image.getContext("2d");
-  const pixels = imageContext.createImageData(width, height);
-  const rgba = new Uint32Array(pixels.data.buffer);
-  const palette = new Uint32Array(65536);
+  // Painted raster as an ImageBitmap (or canvas fallback) produced by the raster worker.
+  let image;
+  let paintSequence = 0;
   const shapes = new Map();
-  for (const {id, level, geometry} of boundaries) {
+  function addShapes(items) {
+  for (const {id, level, geometry} of items) {
     const path = new Path2D();
     const polygons = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -45,6 +44,8 @@ export function createMap(canvas, raster, pairs, boundaries) {
     }
     shapes.set(id, {path, level, minX, minY, maxX, maxY});
   }
+  }
+  addShapes(boundaries);
   const provinces = [...shapes.values()].filter(shape => shape.level === "province");
   let selected;
   let scale = 1, fittedScale = 1, centerX = 0, centerY = 0;
@@ -113,7 +114,7 @@ export function createMap(canvas, raster, pairs, boundaries) {
     context.fillStyle = "#e7ece3";
     context.fillRect(selected.minX, selected.minY, selected.maxX - selected.minX, selected.maxY - selected.minY);
     context.imageSmoothingEnabled = false;
-    context.drawImage(image, 0, 0);
+    if (image) context.drawImage(image, 0, 0);
     if (selected.level === "aoi") {
       context.strokeStyle = "#19372e88";
       context.lineWidth = .75 / scale;
@@ -175,6 +176,7 @@ export function createMap(canvas, raster, pairs, boundaries) {
     },
     fit,
     zoom,
+    addBoundaries: addShapes,
     setPairs(values) {
       if (values.byteLength !== width * height * 2) throw new Error("Ukuran pasangan raster salah.");
       pairs = values;
@@ -184,15 +186,26 @@ export function createMap(canvas, raster, pairs, boundaries) {
       if (!selected) throw new Error("Batas wilayah tidak tersedia.");
       fit();
     },
-    paint(colors) {
-      palette.fill(0);
-      const paletteBytes = new Uint8Array(palette.buffer);
-      for (const [pair, hex] of colors) {
-        const color = Number.parseInt(hex.slice(1), 16);
-        paletteBytes.set([color >> 16, (color >> 8) & 255, color & 255, 255], pair * 4);
+    // Resolves after the newest requested colouring is on the canvas.
+    async paint(colors) {
+      const sequence = ++paintSequence;
+      if (!pairs.handle) {
+        // R1 fallback keeps pairs on the main thread; hand a copy to the worker once.
+        const copy = pairs.buffer.slice(pairs.byteOffset, pairs.byteOffset + pairs.byteLength);
+        pairs = {handle: (await rasterCall({type: "register", buffer: copy}, [copy])).handle, byteLength: copy.byteLength};
       }
-      for (let i = 0; i < rgba.length; i++) rgba[i] = palette[pairs.getUint16(i * 2, true)];
-      imageContext.putImageData(pixels, 0, 0);
+      const result = await rasterCall({type: "paint", handle: pairs.handle, width, height, colors});
+      if (sequence !== paintSequence) return;
+      if (result.bitmap) {
+        image?.close?.();
+        image = result.bitmap;
+      } else {
+        const fallback = document.createElement("canvas");
+        fallback.width = width;
+        fallback.height = height;
+        fallback.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(result.buffer), width, height), 0, 0);
+        image = fallback;
+      }
       draw();
     },
   };
