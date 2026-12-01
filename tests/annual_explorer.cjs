@@ -17,7 +17,11 @@ async function check(name, executablePath) {
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     const table = page.locator("#stats-table");
-    const ready = () => table.waitFor({state: "visible"});
+    // Statistics may appear before the map; "ready" means both are shown.
+    const ready = async () => {
+      await table.waitFor({state: "visible"});
+      await page.waitForFunction(() => document.getElementById("map").style.visibility === "visible");
+    };
     const select = (id, value) => page.selectOption("#" + id, String(value));
     const text = id => page.locator("#" + id).innerText();
     const signature = () => page.locator("#map").evaluate(canvas => canvas.toDataURL());
@@ -31,6 +35,13 @@ async function check(name, executablePath) {
     const m = await (await page.request.get(base + "public/data/r2/manifest.json")).json();
     const statsUrl = id => base + "public/data/r2/" + m.region_index.find(r => r.region_id === id).stats;
     const aoi = await (await page.request.get(statsUrl("KALIMANTAN_ID"))).json();
+    // Split packages keep year-pair matrices in a separate file.
+    const pairsOf = async id => {
+      const region = m.region_index.find(r => r.region_id === id);
+      if (!region.pairs) return (await (await page.request.get(statsUrl(id))).json()).pairs;
+      return (await (await page.request.get(base + "public/data/r2/" + region.pairs)).json()).pairs;
+    };
+    const aoiPairs = await pairsOf("KALIMANTAN_ID");
     assert.equal(await page.locator("#year option").count(), 15);
     assert.equal(await page.inputValue("#year"), "2024");
     const initial = await signature();
@@ -66,7 +77,7 @@ async function check(name, executablePath) {
       await select("year-to", b);
       await ready();
       assert.equal(await text("map-mode"), `Perubahan ${a} → ${b}`);
-      assert.ok((await text("cards")).includes(format.format(aoi.pairs[`${a}_${b}`].summary.changed_ha)));
+      assert.ok((await text("cards")).includes(format.format(aoiPairs[`${a}_${b}`].summary.changed_ha)));
       const endings = await page.locator("#year-to option").evaluateAll(nodes => nodes.map(n => Number(n.value)));
       assert.ok(endings.every(year => year > a));
     }
@@ -83,30 +94,29 @@ async function check(name, executablePath) {
     assert.equal(await page.locator("#rows tr").count(), 3);
     let release;
     const gate = new Promise(resolve => release = resolve);
-    await page.route("**/stats/61.json", async route => {await gate; await route.continue();});
+    await page.route("**/stats_annual/61.json", async route => {await gate; await route.continue();});
     await select("province", "61");
     assert.equal(await table.isHidden(), true);
     assert.equal(await page.locator("#map").evaluate(c => c.style.visibility), "hidden");
     assert.equal(await page.locator("#district option").count(), 15);
     await select("district", "61.01");
     await ready();
-    const oldResponse = page.waitForResponse("**/stats/61.json");
+    const oldResponse = page.waitForResponse("**/stats_annual/61.json");
     release();
     await (await oldResponse).finished();
     assert.equal(await text("map-title"), "Sambas");
-    const district = await (await page.request.get(statsUrl("61.01"))).json();
-    const matrix = district.pairs["2010_2024"].transition_area_ha;
+    const matrix = (await pairsOf("61.01"))["2010_2024"].transition_area_ha;
     const row = matrix.findIndex(values => values.includes(0));
     const col = matrix[row].indexOf(0);
     await select("from", m.class_order[row]);
     await select("to", m.class_order[col]);
     await ready();
     assert.match(await text("stats-status"), /Tidak ada piksel valid/);
-    await page.route("**/stats/62.json", route => route.fulfill({status: 404, body: "missing"}));
+    await page.route("**/stats_annual/62.json", route => route.fulfill({status: 404, body: "missing"}));
     await select("province", "62");
     await page.getByRole("button", {name: "Coba lagi"}).waitFor();
     assert.equal(await table.isHidden(), true);
-    await page.unroute("**/stats/62.json");
+    await page.unroute("**/stats_annual/62.json");
     await page.getByRole("button", {name: "Coba lagi"}).click();
     await ready();
     await select("province", "");
@@ -151,6 +161,88 @@ async function check(name, executablePath) {
     await page.getByRole("button", {name: "Coba lagi"}).click();
     await ready();
     assert.equal(await page.locator("#year option").count(), 15);
+    // Language toggle: UI text and number formats change; class names and values do not.
+    const rowFor = async label => (await page.locator("#rows tr").allTextContents()).find(row => row.includes(label));
+    const checkNumbers = async ({sawit, forest, share, trend, names = ["Sawit (35)", "Formasi hutan (3)"]}) => {
+      assert.ok((await rowFor(names[0])).includes(sawit), "Sawit 2024 row");
+      const forestRow = await rowFor(names[1]);
+      assert.ok(forestRow.includes(forest) && forestRow.includes(share), "Forest formation 2024 row");
+      const summary = await page.locator(".trend-summary").innerText();
+      for (const value of trend) assert.ok(summary.includes(value), `trend summary ${value}`);
+    };
+    const idNumbers = {sawit: "66.027,08", forest: "273.924,07", share: "51,27%", trend: ["33.066,68 km²", "66.027,08 km²", "+32.960,4 km²"]};
+    const enNumbers = {sawit: "66,027.08", forest: "273,924.07", share: "51.27%", trend: ["33,066.68 km²", "66,027.08 km²", "+32,960.4 km²"],
+      names: ["Oil Palm (35)", "Forest Formation (3)"]};
+    assert.equal(await page.inputValue("#chart-class"), "35");
+    await checkNumbers(idNumbers);
+    await page.click('[data-lang="en"]');
+    await page.waitForFunction(() => document.documentElement.lang === "en");
+    assert.equal(await page.getAttribute('[data-lang="en"]', "aria-pressed"), "true");
+    assert.equal(await text("map-mode"), "Land cover 2024");
+    assert.equal(await page.locator("#province option").first().innerText(), "All of Kalimantan");
+    await checkNumbers(enNumbers);
+    assert.equal(await page.locator("#chart-class option:checked").innerText(), "Oil Palm");
+    await page.click('[data-lang="id"]');
+    await page.waitForFunction(() => document.documentElement.lang === "id");
+    assert.equal(await text("map-mode"), "Tutupan lahan 2024");
+    await checkNumbers(idNumbers);
+    assert.equal(await page.locator("#chart-class option:checked").innerText(), "Sawit");
+    await page.goto(base + "?lang=en");
+    await ready();
+    assert.equal(await page.evaluate(() => document.documentElement.lang), "en");
+    await checkNumbers(enNumbers);
+    await page.goto(base);
+    await ready();
+    assert.equal(await page.evaluate(() => document.documentElement.lang), "id");
+    // Popups close on a press outside them (not on presses inside or on their toggle) and on Escape.
+    const isOpen = selector => page.locator(selector).evaluate(node => node.open);
+    const pressOutside = async () => {
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const point = await page.evaluate(() => {
+        const brand = document.querySelector(".brand").getBoundingClientRect();
+        const actions = document.querySelector(".header-actions").getBoundingClientRect();
+        return {x: (brand.right + actions.left) / 2, y: brand.top + brand.height / 2};
+      });
+      await page.mouse.click(point.x, point.y);
+    };
+    for (const [toggle, panel, inside, focusTarget] of [
+      ["#about-link", "#metadata", "#metadata p", "about-link"],
+      ["#about-data summary", "#about-data", "#about-data li", "about-data"],
+      ["#limitations summary", "#limitations", "#limitations li", "limitations"],
+      ["#cite summary", "#cite", "#cite p", "cite"],
+    ]) {
+      await page.click(toggle);
+      assert.equal(await isOpen(panel), true, `${panel} opens`);
+      await page.locator(inside).first().click({position: {x: 4, y: 4}});
+      assert.equal(await isOpen(panel), true, `${panel} stays open on inside click`);
+      await pressOutside();
+      assert.equal(await isOpen(panel), false, `${panel} closes on outside click`);
+      await page.click(toggle);
+      assert.equal(await isOpen(panel), true, `${panel} reopens`);
+      await page.click(toggle);
+      assert.equal(await isOpen(panel), false, `${panel} toggle closes it`);
+      await page.click(toggle);
+      await page.keyboard.press("Escape");
+      assert.equal(await isOpen(panel), false, `${panel} closes on Escape`);
+      assert.ok(await page.evaluate(id => document.activeElement === document.getElementById(id)
+        || document.activeElement === document.getElementById(id).querySelector("summary"), focusTarget), `${panel} focus returns`);
+    }
+    await page.click("#about-data summary");
+    await page.click("#cite summary");
+    assert.equal(await isOpen("#about-data"), false, "one footer popover at a time");
+    const mapPoint = await page.evaluate(() => {
+      const canvas = document.getElementById("map");
+      canvas.scrollIntoView({block: "center"});
+      const box = canvas.getBoundingClientRect();
+      for (const [fx, fy] of [[.5, .5], [.85, .5], [.85, .2], [.3, .8]]) {
+        const x = box.left + box.width * fx, y = box.top + box.height * fy;
+        if (document.elementFromPoint(x, y) === canvas) return {x, y};
+      }
+      return null;
+    });
+    assert.ok(mapPoint, "free point on the map");
+    await page.mouse.click(mapPoint.x, mapPoint.y);
+    assert.equal(await isOpen("#cite"), false, "a press on the map closes the popup");
     assert.deepEqual(errors, []);
     console.log(`${name} ${browser.version()} passed annual, trend, pairs, filters, stale responses, retry and 4 viewports.`);
     return {browser: name, version: browser.version(), status: "passed", initial_ready_local_ms: initialReadyMs};
@@ -163,7 +255,8 @@ async function check(name, executablePath) {
   const server = spawn(process.argv[3] || "python", ["-m", "http.server", "8767", "--bind", "127.0.0.1", "--directory", "web"], {stdio: "ignore"});
   try {
     for (let i = 0; ; i++) {
-      try {if ((await fetch(base)).ok) break;} catch {}
+      // Read the body: an unread response over 16 KB trips an undici assertion when the server closes the socket.
+      try {const response = await fetch(base); await response.arrayBuffer(); if (response.ok) break;} catch {}
       assert.ok(i < 50, "server did not start");
       await new Promise(resolve => setTimeout(resolve, 100));
     }

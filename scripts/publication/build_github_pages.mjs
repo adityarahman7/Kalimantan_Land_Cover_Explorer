@@ -1,4 +1,4 @@
-import {cp, mkdir, readFile, readdir, writeFile} from 'node:fs/promises';
+import {cp, mkdir, readFile, readdir, rm, writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {gunzipSync} from 'node:zlib';
@@ -18,14 +18,18 @@ const referenced = new Set([
   ...manifest.region_index.map(item => item.stats),
   ...manifest.region_index.filter(item => item.pairs).map(item => item.pairs),
 ]);
+// Start from an empty folder so files from earlier builds (old stats/, backups) are never published.
+await rm(out, {recursive: true, force: true});
 await mkdir(out, {recursive: true});
 for (const entry of await readdir(web, {withFileTypes: true})) {
-  if (entry.isFile() && /\.(html|mjs|css)$/.test(entry.name)) {
+  if (entry.isFile() && /\.(html|mjs|css|svg)$/.test(entry.name)) {
     const content = await readFile(path.join(web, entry.name), 'utf8');
     await writeFile(path.join(out, entry.name), content.trimEnd() + '\n');
+  } else if (entry.isFile() && /\.(png|ico)$/.test(entry.name)) {
+    await cp(path.join(web, entry.name), path.join(out, entry.name));
   }
 }
-await cp(path.join(web, 'public/context'), path.join(out, 'public/context'), {recursive: true});
+await cp(path.join(web, 'public/context'), path.join(out, 'public/context'), {recursive: true, filter: source => !source.includes('.before_')});
 let bytes = 0;
 for (const relative of referenced) {
   const source = path.resolve(dataRoot, relative);
@@ -58,5 +62,25 @@ await writeFile(path.join(out, 'SOURCE.md'),
   'Tutupan lahan: MapBiomas Indonesia (CC-BY-SA menurut penyedia; versi aset dan akurasi belum terkonfirmasi). ' +
   'Batas: BIG, disederhanakan; kelengkapan dan ketentuan distribusi belum terverifikasi. ' +
   'Basemap: Natural Earth, public domain. Rincian sumber tersedia di panel Tentang data.\n');
+// Preloaded first-view files must exist in the output, and the default region's statistics path must match
+// the manifest, so a data rebuild with a new hash cannot silently break the preload.
+const page = await readFile(path.join(out, 'index.html'), 'utf8');
+const preloads = [...page.matchAll(/<link\b[^>]*\brel="preload"[^>]*>/g)]
+  .map(([tag]) => tag.match(/\bhref="([^"]+)"/)?.[1]).filter(Boolean)
+  .map(href => path.posix.normalize(href.replace(/^\.\//, '')));
+for (const href of preloads) {
+  try {
+    await readFile(path.join(out, href));
+  } catch {
+    throw new Error(`Preload di index.html merujuk file yang tidak ada di dist/pages: ${href}`);
+  }
+}
+const defaultRegion = manifest.region_index.find(item => item.region_id === manifest.default_region_id);
+const defaultStats = path.posix.join('public/data/r2', defaultRegion.stats);
+for (const required of ['public/data/r2/manifest.json', defaultStats]) {
+  if (!preloads.includes(required)) {
+    throw new Error(`index.html harus mem-preload ${required} (statistik wilayah default dari manifest). Preload saat ini: ${preloads.join(', ') || 'tidak ada'}`);
+  }
+}
 console.log(JSON.stringify({output: out, dataFiles: referenced.size + 1, dataBytes: bytes,
   years: manifest.years.length, regions: manifest.region_index.length}));
