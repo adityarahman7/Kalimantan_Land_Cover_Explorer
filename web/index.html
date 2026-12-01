@@ -4,8 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="Dashboard peta dan statistik tutupan lahan Kalimantan Indonesia, 2010–2024.">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <title>Kalimantan Land Cover Explorer</title>
-  <link rel="stylesheet" href="./style.css?v=perf-4">
+  <link rel="stylesheet" href="./style.css?v=perf-6">
 </head>
 <body>
   <a class="skip-link" href="#explorer">Langsung ke dashboard</a>
@@ -41,14 +42,14 @@
         <div class="map-heading"><div><p class="eyebrow">PETA INTERAKTIF</p><h2 id="map-title">Kalimantan Indonesia</h2></div><span id="map-mode" class="badge">Tutupan lahan 2024</span></div>
         <div class="map-viewport">
           <canvas id="map" aria-label="Peta tutupan lahan. Gunakan tombol untuk memperbesar atau mengecilkan peta." role="img"></canvas>
-          <div class="map-tools" aria-label="Navigasi peta"><button id="zoom-in" type="button" aria-label="Perbesar peta">+</button><button id="zoom-out" type="button" aria-label="Perkecil peta">−</button><button id="fit" type="button" title="Kembalikan peta ke seluruh wilayah terpilih" aria-label="Pas wilayah">⌖</button></div>
+          <div class="map-tools" role="group" aria-label="Navigasi peta"><button id="zoom-in" type="button" aria-label="Perbesar peta">+</button><button id="zoom-out" type="button" aria-label="Perkecil peta">−</button><button id="fit" type="button" title="Kembalikan peta ke seluruh wilayah terpilih" aria-label="Pas wilayah">⌖</button></div>
           <span class="zoom-level" title="Perbesaran relatif terhadap tampilan pas wilayah">1×</span><span class="north" aria-hidden="true">↑<br>U</span><span class="map-instruction">Gulir untuk zoom <span>· Geser untuk menjelajah</span></span>
         </div>
         <p class="map-foot"><span>MapBiomas Indonesia · BIG</span><span id="basemap-status">Memuat basemap konteks…</span></p>
       </section>
       <section class="panel composition" aria-labelledby="composition-title">
         <div class="panel-heading"><p class="eyebrow">DETAIL TUTUPAN LAHAN</p><h2 id="composition-title">Komposisi wilayah</h2><p id="chart-note" class="muted"></p></div>
-        <div class="composition-body"><div id="composition-bars" class="composition-bars" aria-label="Proporsi luas per kelas"></div>
+        <div class="composition-body"><div id="composition-bars" class="composition-bars" role="img" aria-label="Proporsi luas per kelas"></div>
         <details class="data-details" open><summary>Persentase terbesar → terkecil</summary><div id="stats-table" class="table-wrap" hidden><table><thead><tr><th id="table-label" scope="col">Kelas</th><th id="area-column" scope="col">Luas (km²)</th><th scope="col">Proporsi</th></tr></thead><tbody id="rows"></tbody></table></div></details></div>
       </section>
       <section class="panel trend" aria-labelledby="trend-title">
@@ -66,7 +67,7 @@
     </details>
     <footer class="site-footer"><span id="data-release">Kalimantan Land Cover Explorer</span><span>Statistik ~30 m · Peta ~300 m <span class="footer-separator">|</span> <span id="selection-caption">Kalimantan Indonesia</span></span></footer>
   </main>
-  <script type="module" src="./app.mjs?v=perf-4"></script>
+  <script type="module" src="./app.mjs?v=perf-6"></script>
 </body>
 </html>
 

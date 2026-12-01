@@ -217,7 +217,6 @@ function connect(data, {mapReady, loadDistricts, loadBasemap}) {
       segment.style.width = total > 0 ? `${100 * area / total}%` : "0%";
       segment.style.backgroundColor = color;
       segment.title = `${label}: ${percent(area, total)}`;
-      segment.setAttribute("aria-label", segment.title);
       return segment;
     }));
     $("cards").replaceChildren(...cards.map(([label, value]) => {
