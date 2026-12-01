@@ -6,4 +6,4 @@
 4. Jangan menambahkan kredensial, data produksi besar, atau hasil tanpa provenance.
 5. Perbarui dokumentasi jika perilaku, metode, atau status berubah.
 
-Belum ada standar pengujian otomatis karena kode belum diimplementasikan. Untuk setiap perubahan, tuliskan pemeriksaan yang benar-benar dilakukan dan bagian yang belum diuji.
+Pengujian data dan interaksi browser dijelaskan di [tests/README.md](../tests/README.md). Untuk setiap perubahan, tuliskan pemeriksaan yang benar-benar dilakukan dan bagian yang belum diuji.

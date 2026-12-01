@@ -12,13 +12,7 @@ config/*.local.json
 .credentials/
 .config/earthengine/
 
-# Data produksi; pertahankan penanda folder
-data/raw/*
-!data/raw/.gitkeep
-data/interim/*
-!data/interim/.gitkeep
-data/processed/*
-!data/processed/.gitkeep
+# Paket data browser lokal
 /web/public/data/r1/
 /web/public/data/r2/
 *.qgz~
@@ -72,3 +66,10 @@ desktop.ini
 
 # Hasil pengemasan GitHub Pages
 .pages-build/
+
+# Struktur data berdasarkan fungsi (lokal; tidak untuk unggahan otomatis)
+/data/batas_administrasi/
+/data/tutupan_lahan/
+/data/sampel_pemeriksaan/
+/data/referensi_peta/
+/archive/
