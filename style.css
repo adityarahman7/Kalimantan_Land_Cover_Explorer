@@ -150,7 +150,7 @@ td:not(:first-child) { white-space: nowrap; }
   #trend-chart svg { height: 110px; }
   .trend { padding-top: 10px; }
   .trend-heading h2 { font-size: 13px; }
-  .chart-filter label { display: none; }
+  .chart-filter label { position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0; }
 }
 /* Revisi gelap: keterbacaan didahulukan dari kepadatan panel. */
 :root { color-scheme: dark; font-size: 16px; color: #e5eee9; background: #101916; --ink:#e5eee9; --muted:#a2b6a9; --line:#31453a; --green:#a2d59b; --surface:#1a2721; }
@@ -242,9 +242,41 @@ table { font-size:13px; } th { color:#b5c9ab; font-size:12px; }
  .overview { max-height:490px; }.trend { min-height:300px; } #trend-chart svg { height:150px; }
  .card strong { font-size:24px; }.card:first-child strong { font-size:26px; }.trend-heading h2 { font-size:18px; }
 }
-@media(max-width:1200px){.filter-tip{display:none}.header-actions{gap:10px}.unit-control label{display:none}}
+@media(max-width:1200px){.filter-tip{display:none}.header-actions{gap:10px}.unit-control label{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}}
 @media(max-width:980px){.workspace{grid-template-columns:230px minmax(0,1fr);grid-template-rows:490px auto auto}.overview{max-height:490px}.trend{min-height:310px}.trend-summary{gap:14px}.composition-body{max-height:580px}}
 @media(max-width:640px){h1{font-size:18px}h1 span{font-size:12px}.masthead{padding:0 10px}.header-actions{gap:4px}.unit-control select{width:58px;height:35px;font-size:13px}.filterbar{gap:12px 8px}.filter-field label{font-size:12px}select{font-size:13px;padding:0 6px}.workspace{display:flex}.overview{max-height:none}.map-heading h2{font-size:18px}.badge{font-size:12px}.map-foot{flex-wrap:wrap;font-size:10px}.map-panel{height:450px}.card:first-child strong{font-size:27px}.legend li{font-size:12px}.trend-summary{gap:10px;flex-wrap:wrap}.trend-summary p{font-size:11px}.trend-summary strong{font-size:14px}.trend-summary .trend-delta{margin-left:0;text-align:left}#trend-chart{overflow-x:auto}#trend-chart svg{height:170px}.trend-heading h2{font-size:18px}.chart-filter label{font-size:12px}.site-footer{font-size:10px}}
 .card strong .value-unit { font-size:14px; font-weight:500; white-space:nowrap; letter-spacing:0; color:#bfd1ae; }
 .zoom-level { position:absolute; bottom:12px; left:12px; color:#c8ddcc; background:#20352fe6; border:1px solid #4b6555; padding:3px 8px; border-radius:5px; font-size:12px; }
 @media (min-width:981px) and (max-height:800px) { .workspace { grid-template-areas:'overview map composition' 'trend trend composition'; } }
+
+/* Loading shell (perf-4): the dashboard layout paints immediately; data fills it in place. */
+#startup:not(:has(button)) { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 20; margin: 0; box-shadow: 0 4px 18px #0006; }
+.map-viewport::before { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, #ffffff0d 50%, transparent 70%) 0 0 / 200% 100%; animation: shell-shimmer 1.6s linear infinite; pointer-events: none; }
+.map-viewport:has(#map[style*="visible"])::before { display: none; }
+.cards:empty { min-height: 214px; border-radius: 8px; background: linear-gradient(#24352a 0 0) 14px 12px / calc(100% - 28px) 90px no-repeat, linear-gradient(#24352a 0 0) 14px 110px / calc(100% - 28px) 88px no-repeat; }
+#trend-chart:empty { min-height: 190px; }
+.composition-body:has(#stats-table[hidden]) { min-height: 320px; }
+@media (prefers-reduced-motion: reduce) { .map-viewport::before { animation: none; } }
+@keyframes shell-shimmer { to { background-position: -200% 0; } }
+
+/* Language toggle and data limitations note (perf-7). */
+.lang-toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.lang-toggle button { min-height: 30px; padding: 4px 9px; border: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: 12px; font-weight: 650; letter-spacing: .04em; }
+.lang-toggle button + button { border-left: 1px solid var(--line); }
+.lang-toggle button[aria-pressed="true"] { background: #2a3e2d; color: var(--green); }
+@media (max-width:640px) { .lang-toggle button { padding: 4px 7px; min-height: 32px; } }
+@media (max-width:360px) { .brand-mark { display: none; } }
+.footer-popover { min-width: 0; }
+.footer-popover summary { cursor: pointer; color: #c4dc9f; white-space: nowrap; }
+.footer-popover[open] > :not(summary) { position: fixed; z-index: 20; bottom: 40px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); max-height: 60dvh; overflow: auto; margin: 0; padding: 16px 18px 16px 34px; background: var(--surface); border: 1px solid #4d654c; border-radius: 9px; box-shadow: 0 14px 80px #0009; color: var(--ink); font-size: 13px; line-height: 1.5; }
+.footer-popover li + li, .footer-popover p + p { margin-top: 8px; }
+/* Footer: attribution, author, about/cite popovers (step 9b). */
+.site-footer { flex: 0 0 auto; flex-wrap: wrap; row-gap: 4px; }
+.footer-group { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; }
+.site-footer a { color: #c4dc9f; text-decoration: underline; text-underline-offset: 2px; }
+.footer-popover[open] > :not(summary) { overflow-wrap: anywhere; }
+.footer-popover code { font-size: 11px; overflow-wrap: anywhere; }
+/* Summary cards (perf-9): annual mode shows two cards. Keep the shell height so filling it does not shift the panel,
+   and let a card that would sit alone in the last row of the two-column mobile grid span the full row. */
+.cards { min-height: 214px; align-content: start; }
+@media (max-width:640px) { .cards > .card:last-child:nth-child(even) { grid-column: 1/-1; } }

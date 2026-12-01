@@ -1,6 +1,6 @@
 # Kalimantan Land Cover Explorer
 
-Dashboard R2: dibuat dari main dengan scripts/build_github_pages.mjs.
+Dashboard R2: dibuat dari main dengan scripts/publication/build_github_pages.mjs.
 
 Kode: https://github.com/adityarahman7/Kalimantan_Land_Cover_Explorer
 
