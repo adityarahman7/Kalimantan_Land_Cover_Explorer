@@ -253,8 +253,30 @@ table { font-size:13px; } th { color:#b5c9ab; font-size:12px; }
 #startup:not(:has(button)) { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 20; margin: 0; box-shadow: 0 4px 18px #0006; }
 .map-viewport::before { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, #ffffff0d 50%, transparent 70%) 0 0 / 200% 100%; animation: shell-shimmer 1.6s linear infinite; pointer-events: none; }
 .map-viewport:has(#map[style*="visible"])::before { display: none; }
-.cards:empty { min-height: 260px; border-radius: 8px; background: linear-gradient(#24352a 0 0) 14px 12px / calc(100% - 28px) 90px no-repeat, linear-gradient(#24352a 0 0) 14px 112px / calc(100% - 28px) 70px no-repeat, linear-gradient(#24352a 0 0) 14px 192px / calc(100% - 28px) 70px no-repeat; }
+.cards:empty { min-height: 214px; border-radius: 8px; background: linear-gradient(#24352a 0 0) 14px 12px / calc(100% - 28px) 90px no-repeat, linear-gradient(#24352a 0 0) 14px 110px / calc(100% - 28px) 88px no-repeat; }
 #trend-chart:empty { min-height: 190px; }
 .composition-body:has(#stats-table[hidden]) { min-height: 320px; }
 @media (prefers-reduced-motion: reduce) { .map-viewport::before { animation: none; } }
 @keyframes shell-shimmer { to { background-position: -200% 0; } }
+
+/* Language toggle and data limitations note (perf-7). */
+.lang-toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.lang-toggle button { min-height: 30px; padding: 4px 9px; border: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: 12px; font-weight: 650; letter-spacing: .04em; }
+.lang-toggle button + button { border-left: 1px solid var(--line); }
+.lang-toggle button[aria-pressed="true"] { background: #2a3e2d; color: var(--green); }
+@media (max-width:640px) { .lang-toggle button { padding: 4px 7px; min-height: 32px; } }
+@media (max-width:360px) { .brand-mark { display: none; } }
+.footer-popover { min-width: 0; }
+.footer-popover summary { cursor: pointer; color: #c4dc9f; white-space: nowrap; }
+.footer-popover[open] > :not(summary) { position: fixed; z-index: 20; bottom: 40px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); max-height: 60dvh; overflow: auto; margin: 0; padding: 16px 18px 16px 34px; background: var(--surface); border: 1px solid #4d654c; border-radius: 9px; box-shadow: 0 14px 80px #0009; color: var(--ink); font-size: 13px; line-height: 1.5; }
+.footer-popover li + li, .footer-popover p + p { margin-top: 8px; }
+/* Footer: attribution, author, about/cite popovers (step 9b). */
+.site-footer { flex: 0 0 auto; flex-wrap: wrap; row-gap: 4px; }
+.footer-group { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; }
+.site-footer a { color: #c4dc9f; text-decoration: underline; text-underline-offset: 2px; }
+.footer-popover[open] > :not(summary) { overflow-wrap: anywhere; }
+.footer-popover code { font-size: 11px; overflow-wrap: anywhere; }
+/* Summary cards (perf-9): annual mode shows two cards. Keep the shell height so filling it does not shift the panel,
+   and let a card that would sit alone in the last row of the two-column mobile grid span the full row. */
+.cards { min-height: 214px; align-content: start; }
+@media (max-width:640px) { .cards > .card:last-child:nth-child(even) { grid-column: 1/-1; } }

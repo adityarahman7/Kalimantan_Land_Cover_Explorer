@@ -1,13 +1,13 @@
 import {loadExplorer} from "./explorer-data.mjs?v=perf-3";
-import {renderTrend} from "./trend-chart.mjs?v=dark-4";
+import {renderTrend} from "./trend-chart.mjs?v=perf-7";
 import {createMap} from "./raster-map.mjs?v=perf-3";
-import {areaUnit, formatArea} from "./area-units.mjs";
+import {areaUnit, formatArea} from "./area-units.mjs?v=perf-7";
+import {changeLabel, classLabel, clearText, formatNumber, initLanguage, onLanguageChange, setText, t} from "./i18n.mjs?v=perf-7";
 
 const $ = id => document.getElementById(id);
-const fmt = new Intl.NumberFormat("id-ID", {maximumFractionDigits: 2});
 const ha = area => formatArea(area, $("area-unit").value);
-const percent = (area, total) => total > 0 ? `${fmt.format(100 * area / total)}%` : "—";
-const invalid = {label: "Data tahun ini tidak valid", color: "#747b86"};
+const percent = (area, total) => total > 0 ? `${formatNumber(100 * area / total)}%` : "—";
+const invalidColor = "#747b86";
 const highlight = "#a22677";
 
 function element(tag, text, className) {
@@ -21,10 +21,15 @@ function addOptions(id, options) {
   $(id).replaceChildren(...options.map(([value, label]) => new Option(label, value)));
 }
 
-function showRetry(id, message, retry) {
-  const button = element("button", "Coba lagi");
+function showRetry(id, messageKey, retry) {
+  const message = element("span");
+  setText(message, messageKey);
+  const button = element("button");
+  button.dataset.i18n = "retry";
+  button.textContent = t("retry");
   button.addEventListener("click", retry);
-  $(id).replaceChildren(document.createTextNode(message), button);
+  delete $(id).dataset.i18nDynamic;
+  $(id).replaceChildren(message, document.createTextNode(" "), button);
 }
 
 function swatch(color) {
@@ -35,7 +40,7 @@ function swatch(color) {
 }
 
 async function initialize() {
-  $("startup").textContent = "Menyiapkan peta dan statistik wilayah…";
+  setText($("startup"), "startup");
   try {
     const data = await loadExplorer();
     const {manifest} = data;
@@ -63,8 +68,8 @@ async function initialize() {
       basemapRequested = true;
       fetch(new URL("./public/context/regional-land.geojson", import.meta.url))
         .then(response => { if (!response.ok) throw new Error("Basemap tidak tersedia"); return response.json(); })
-        .then(context => { map.setBasemap(context); $("basemap-status").textContent = "Natural Earth · konteks regional"; })
-        .catch(() => { $("basemap-status").textContent = "Basemap konteks tidak tersedia"; });
+        .then(context => { map.setBasemap(context); setText($("basemap-status"), "basemap.ok"); })
+        .catch(() => { setText($("basemap-status"), "basemap.fail"); });
     };
     connect(data, {mapReady, loadDistricts, loadBasemap});
     $("startup").hidden = true;
@@ -73,22 +78,25 @@ async function initialize() {
     $("filters").hidden = true;
     $("explorer").hidden = true;
     console.error(error);
-    showRetry("startup", "Peta gagal dimuat. Periksa paket data lokal.", initialize);
+    showRetry("startup", "startup.fail", initialize);
   }
 }
 
 function connect(data, {mapReady, loadDistricts, loadBasemap}) {
   let map;
   const {manifest} = data;
-  $("data-release").textContent = manifest.release === "R1" ? "Pilot R1 · 2010 & 2024" : "Data tahunan · 2010–2024";
+  setText($("data-release"), manifest.release === "R1" ? "release.r1" : "release.r2");
   $("data-availability").hidden = manifest.release !== "R1";
-  $("trend-scope").textContent = manifest.release === "R1" ? "Garis menghubungkan dua pengamatan; tahun di antaranya tidak tersedia." : "";
+  if (manifest.release === "R1") setText($("trend-scope"), "trend.scope.r1");
+  else clearText($("trend-scope"));
+  // Region names stay as in the manifest; class names use classLabel() (English by pixel code in EN mode).
   const classes = manifest.class_order.map(code => manifest.classes.find(item => item.code === code));
+  const nameOf = item => classLabel(item.code, item.label);
   const classByCode = new Map(classes.map(item => [item.code, item]));
   const regionById = new Map(manifest.region_index.map(region => [region.region_id, region]));
   const provinces = manifest.region_index.filter(region => region.region_level === "province");
   const districts = manifest.region_index.filter(region => region.region_level === "district");
-  const classOptions = [["", "Semua kelas"], ...classes.map(({code, label}) => [code, label])];
+  const classOptions = () => [["", t("class.all")], ...classes.map(item => [item.code, nameOf(item)])];
   const statsCache = new Map();
   const pairsCache = new Map();
   let request = 0;
@@ -98,10 +106,11 @@ function connect(data, {mapReady, loadDistricts, loadBasemap}) {
   let paletteKey;
   let activeRegion;
   let pixelsReady = false;
-  addOptions("province", [["", "Seluruh Kalimantan"], ...provinces.map(r => [r.region_id, r.region_name])]);
+  addOptions("province", [["", t("province.all")], ...provinces.map(r => [r.region_id, r.region_name])]);
+  addOptions("district", [["", t("district.all")]]);
   addOptions("year", manifest.years.map(year => [year, year]));
-  addOptions("from", classOptions);
-  addOptions("to", classOptions);
+  addOptions("from", classOptions());
+  addOptions("to", classOptions());
   $("year").value = manifest.default_year;
   addOptions("year-from", manifest.years.slice(0, -1).map(year => [year, year]));
   $("year-from").value = "2010";
@@ -112,8 +121,9 @@ function connect(data, {mapReady, loadDistricts, loadBasemap}) {
     $("year-to").value = available.includes(previous) ? previous : available[0];
   }
   updateEndYears();
-  addOptions("chart-class", classes.map(({code, label}) => [code, label]));
+  addOptions("chart-class", classes.map(item => [item.code, nameOf(item)]));
   $("chart-class").value = "35";
+  setText($("district-hint"), "district.hint.none");
   $("metadata").hidden = false;
   $("filters").hidden = false;
   $("explorer").hidden = false;
@@ -128,24 +138,25 @@ function connect(data, {mapReady, loadDistricts, loadBasemap}) {
     const to = Number($("to").value);
     const filtered = !annual && Boolean(from || to);
     const matches = (before, after) => before && after && (!from || before === from) && (!to || after === to);
-    const filterTitle = `${classByCode.get(from)?.label ?? "Semua kelas"} → ${classByCode.get(to)?.label ?? "Semua kelas"}`;
+    const filterTitle = `${classByCode.has(from) ? nameOf(classByCode.get(from)) : t("class.all")} → ${classByCode.has(to) ? nameOf(classByCode.get(to)) : t("class.all")}`;
     const first = Number($("year-from").value), last = Number($("year-to").value);
-    const modeLabel = annual ? `Tutupan lahan ${year}` : `Perubahan ${first} → ${last}`;
+    const modeLabel = annual ? t("modeLabel.annual", year) : t("modeLabel.change", first, last);
     const region = regionById.get(regionId);
+    const invalid = {label: t("invalid"), color: invalidColor};
     $("annual-controls").hidden = !annual;
     $("transition-controls").hidden = annual;
-    $("mode-help").textContent = annual ? "Lihat jenis tutupan lahan pada satu tahun." : "Bandingkan dua tahun, lalu saring kelas bila diperlukan.";
+    setText($("mode-help"), annual ? "mode.help.annual" : "mode.help.change");
     $("year-prev").disabled = year === manifest.years[0];
     $("year-next").disabled = year === manifest.years.at(-1);
     $("map-title").textContent = region.region_name;
     $("map-mode").textContent = modeLabel;
     $("stats-title").textContent = `${modeLabel} · ${region.region_name}`;
     $("selection-caption").textContent = region.region_name;
-    $("map").setAttribute("aria-label", `${modeLabel}, ${region.region_name}${filtered ? `, ${filterTitle}` : ""}. Tersedia tombol zum dan pas wilayah.`);
+    $("map").setAttribute("aria-label", t("map.aria", modeLabel, region.region_name, filtered ? filterTitle : ""));
 
-    const change = manifest.change_legend;
-    const filterLegend = [{label: filterTitle, color: highlight}, {label: "Transisi valid lainnya", color: "#b8c8bb"}, change[2]];
-    const legend = annual ? [...classes, invalid] : filtered ? filterLegend : change;
+    const change = manifest.change_legend.map((entry, index) => ({...entry, label: changeLabel(entry, index)}));
+    const filterLegend = [{label: filterTitle, color: highlight}, {label: t("legend.otherTransitions"), color: "#b8c8bb"}, change[2]];
+    const legend = annual ? [...classes.map(item => ({...item, label: nameOf(item)})), invalid] : filtered ? filterLegend : change;
     $("legend").replaceChildren(...legend.map(({label, color}) => {
       const item = element("li", label);
       item.prepend(swatch(color));
@@ -173,45 +184,45 @@ function connect(data, {mapReady, loadDistricts, loadBasemap}) {
     $("insight").hidden = true;
     $("rows").replaceChildren();
     $("composition-bars").replaceChildren();
-    $("chart-note").textContent = "";
+    clearText($("chart-note"));
     $("stats-table").hidden = true;
     if (!activeStats) return painting;
     const {summary, annual_area_ha: areas, transition_area_ha: matrix} = activeStats;
     const total = annual ? summary[`valid_${year}_ha`] : summary.valid_common_ha;
     const list = [];
     const cards = annual
-      ? [["Luas wilayah", ha(summary.aoi_ha)], [`Area valid ${year}`, ha(total)],
-        ["Cakupan valid", percent(total, summary.aoi_ha)]]
-      : [["Area valid bersama", ha(total)], ["Tidak dapat dibandingkan", ha(summary.not_comparable_ha)]];
+      ? [[t("card.aoi"), ha(summary.aoi_ha)], [t("card.valid", year), ha(total)]]
+      : [[t("card.validCommon"), ha(total)], [t("card.notComparable"), ha(summary.not_comparable_ha)]];
     if (annual) {
-      classes.forEach(({code, label, color}, index) => list.push([`${label} (${code})`, areas[year][index], color]));
+      classes.forEach((item, index) => list.push([`${nameOf(item)} (${item.code})`, areas[year][index], item.color]));
     } else if (filtered) {
       let area = 0;
       classes.forEach((a, row) => classes.forEach((b, col) => {
         if (matches(a.code, b.code)) area += matrix[row][col];
       }));
-      cards.unshift(["Luas transisi terpilih", ha(area)], ["Proporsi transisi terpilih", percent(area, total)]);
+      cards.unshift([t("card.selectedArea"), ha(area)], [t("card.selectedShare"), percent(area, total)]);
       list.push([filterTitle, area, highlight]);
-      if (total > 0 && area === 0) $("stats-status").textContent = "Tidak ada piksel valid untuk kombinasi kelas ini di wilayah terpilih.";
+      if (total > 0 && area === 0) setText($("stats-status"), "status.noPixels");
     } else {
-      cards.unshift(["Luas berubah kelas", ha(summary.changed_ha)], ["Proporsi berubah kelas", percent(summary.changed_ha, total)]);
+      cards.unshift([t("card.changedArea"), ha(summary.changed_ha)], [t("card.changedShare"), percent(summary.changed_ha, total)]);
       list.push([change[0].label, summary.stable_ha, change[0].color], [change[1].label, summary.changed_ha, change[1].color],
         [change[2].label, summary.not_comparable_ha, change[2].color, true]);
     }
-    if (!total) $("stats-status").textContent = "Area valid untuk pilihan ini tidak tersedia. Proporsi tidak dapat dihitung.";
-    $("chart-note").textContent = annual ? `Proporsi dari area valid tahun ${year}.` : "Proporsi dari area valid pada kedua tahun.";
-    $("composition-title").textContent = annual ? "Tutupan lahan dalam angka" : filtered ? "Transisi yang dipilih" : "Apa yang berubah?";
+    if (!total) setText($("stats-status"), "status.noValid");
+    if (annual) setText($("chart-note"), "note.annual", year);
+    else setText($("chart-note"), "note.change");
+    $("composition-title").textContent = t(annual ? "composition.title.annual" : filtered ? "composition.title.filtered" : "composition.title.change");
     const dominant = annual ? list.reduce((largest, item) => item[1] > largest[1] ? item : largest, list[0]) : null;
     $("insight").textContent = annual
-      ? `${dominant[0].replace(/ \(\d+\)$/, "")} merupakan kelas terluas yang terpetakan: ${percent(dominant[1], total)} dari area valid tahun ${year}.`
-      : filtered ? `Transisi ${filterTitle.toLowerCase()} mencakup ${percent(list[0][1], total)} dari area yang valid pada kedua tahun.`
-      : `${percent(summary.changed_ha, total)} dari area valid bersama berubah kelas pada ${first}–${last}. Perubahan kelas tidak selalu berarti deforestasi.`;
+      ? t("insight.annual", dominant[0].replace(/ \(\d+\)$/, ""), percent(dominant[1], total), year)
+      : filtered ? t("insight.filtered", filterTitle, percent(list[0][1], total))
+      : t("insight.change", percent(summary.changed_ha, total), first, last);
     $("insight").hidden = false;
-    $("table-label").textContent = annual ? "Kelas" : filtered ? "Transisi" : "Status perubahan";
+    $("table-label").textContent = t(annual ? "table.class" : filtered ? "table.transition" : "table.status");
     // Shares use one common denominator; excluded records have no percentage.
     list.sort((a, b) => Number(Boolean(a[3])) - Number(Boolean(b[3])) || b[1] - a[1]);
     const unit = areaUnit($("area-unit").value);
-    $("area-column").textContent = `Luas (${unit.label})`;
+    $("area-column").textContent = t("table.area", unit.label);
     $("composition-bars").replaceChildren(...list.filter(([, area, , excluded]) => area > 0 && !excluded).map(([label, area, color]) => {
       const segment = element("span");
       segment.style.width = total > 0 ? `${100 * area / total}%` : "0%";
@@ -238,7 +249,7 @@ function connect(data, {mapReady, loadDistricts, loadBasemap}) {
         name.style.setProperty("--area-share", `${100 * area / total}%`);
         name.style.setProperty("--area-color", color);
       }
-      const areaCell = element("td", fmt.format(area / unit.divisor));
+      const areaCell = element("td", formatNumber(area / unit.divisor));
       areaCell.dataset.unit = unit.label;
       row.append(name, areaCell, element("td", excluded ? "—" : percent(area, total)));
       return row;
@@ -258,7 +269,7 @@ function connect(data, {mapReady, loadDistricts, loadBasemap}) {
     activeStats = null;
     activeRegion = null;
     pixelsReady = false;
-    $("stats-status").textContent = "Memuat peta dan statistik…";
+    setText($("stats-status"), "status.loading");
     $("map").style.visibility = "hidden";
     $("trend-chart").replaceChildren();
     $("trend-rows").replaceChildren();
@@ -281,7 +292,7 @@ function connect(data, {mapReady, loadDistricts, loadBasemap}) {
         summary: annual ? {...stats.summary, [`valid_${before}_ha`]: stats.annual_valid_ha[before]} : paired.summary,
         transition_area_ha: paired?.transition_area_ha,
       };
-      $("stats-status").textContent = "Memuat peta…";
+      setText($("stats-status"), "status.loadingMap");
       refresh();
       drawTrend();
       const [readyMap, pixels] = await mapLoad;
@@ -294,7 +305,7 @@ function connect(data, {mapReady, loadDistricts, loadBasemap}) {
         mapRegionId = id;
       }
       paletteKey = null;
-      $("stats-status").textContent = "";
+      clearText($("stats-status"));
       await refresh();
       if (token !== request) return;
       $("map").style.visibility = "visible";
@@ -309,7 +320,7 @@ function connect(data, {mapReady, loadDistricts, loadBasemap}) {
       $("trend-rows").replaceChildren();
       refresh();
       console.error(error);
-      showRetry("stats-status", "Peta atau statistik pilihan ini gagal dimuat.", selectRegion);
+      showRetry("stats-status", "status.failed", selectRegion);
     }
   }
 
@@ -323,12 +334,28 @@ function connect(data, {mapReady, loadDistricts, loadBasemap}) {
       }, $("area-unit").value);
   }
 
+  // Switching language re-renders text, table, legend and chart from data already in memory.
+  onLanguageChange(() => {
+    for (const id of ["province", "district", "from", "to"]) {
+      const option = $(id).querySelector('option[value=""]');
+      if (option) option.textContent = t(id === "province" ? "province.all" : id === "district" ? "district.all" : "class.all");
+    }
+    for (const id of ["from", "to", "chart-class"]) {
+      for (const option of $(id).options) {
+        const item = classByCode.get(Number(option.value));
+        if (item) option.textContent = nameOf(item);
+      }
+    }
+    refresh();
+    if (activeRegion) drawTrend();
+  });
+
   $("province").addEventListener("change", () => {
     const province = $("province").value;
-    addOptions("district", [["", "Semua kabupaten/kota"],
+    addOptions("district", [["", t("district.all")],
       ...districts.filter(r => r.province_id === province).map(r => [r.region_id, r.region_name])]);
     $("district").disabled = !province;
-    $("district-hint").textContent = province ? "Persempit wilayah atau lihat seluruh provinsi." : "Pilih provinsi untuk melihat kabupaten/kota.";
+    setText($("district-hint"), province ? "district.hint.some" : "district.hint.none");
     if (province) loadDistricts().catch(() => {});
     selectRegion();
   });
@@ -360,9 +387,9 @@ function connect(data, {mapReady, loadDistricts, loadBasemap}) {
   $("fit").addEventListener("click", () => map?.fit());
   $("reset").addEventListener("click", () => {
     $("province").value = "";
-    addOptions("district", [["", "Semua kabupaten/kota"]]);
+    addOptions("district", [["", t("district.all")]]);
     $("district").disabled = true;
-    $("district-hint").textContent = "Pilih provinsi untuk melihat kabupaten/kota.";
+    setText($("district-hint"), "district.hint.none");
     $("mode").value = "annual";
     $("year").value = manifest.default_year;
     $("year-from").value = manifest.years[0];
@@ -379,9 +406,36 @@ function connect(data, {mapReady, loadDistricts, loadBasemap}) {
   selectRegion();
 }
 
+initLanguage();
 initialize();
-$("about-link").addEventListener("click", () => { $("metadata").open = true; });
-document.addEventListener("keydown", event => {
-  if (event.key === "Escape") $("metadata").open = false;
+// Floating popups: the methods panel (opened by the header button) and the footer popovers.
+// Inline disclosures (legend, composition table, chart data) are page sections, not popups.
+// Each popup lists the elements that toggle it; focus returns to `focus` when Escape closes it.
+const popups = [
+  {panel: $("metadata"), toggles: [$("about-link")], focus: $("about-link")},
+  ...[...document.querySelectorAll(".footer-popover")].map(panel => ({panel, toggles: [], focus: panel.querySelector("summary")})),
+];
+$("about-link").addEventListener("click", () => { $("metadata").open = !$("metadata").open; });
+$("metadata").addEventListener("toggle", () => $("about-link").setAttribute("aria-expanded", String($("metadata").open)));
+// One shared listener: a press outside an open popup and outside its toggles closes it. The press is not
+// cancelled, so whatever was pressed (map, buttons, selects) still works; focus is not moved.
+document.addEventListener("pointerdown", event => {
+  for (const {panel, toggles} of popups) {
+    if (panel.open && !panel.contains(event.target) && !toggles.some(toggle => toggle.contains(event.target))) panel.open = false;
+  }
 });
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape") return;
+  for (const {panel, focus} of popups) {
+    if (!panel.open) continue;
+    panel.open = false;
+    focus.focus();
+  }
+});
+for (const {panel} of popups.slice(1)) {
+  panel.addEventListener("toggle", () => {
+    if (!panel.open) return;
+    for (const {panel: other} of popups.slice(1)) if (other !== panel) other.open = false;
+  });
+}
 

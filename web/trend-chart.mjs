@@ -1,4 +1,5 @@
-import {areaUnit, formatArea} from "./area-units.mjs";
+import {areaUnit, formatArea} from "./area-units.mjs?v=perf-7";
+import {classLabel, formatNumber, t} from "./i18n.mjs?v=perf-7";
 
 export function renderTrend(container, table, manifest, stats, code, selectedYear, onYear, unitKey = "km2") {
   container.replaceChildren();
@@ -6,12 +7,12 @@ export function renderTrend(container, table, manifest, stats, code, selectedYea
   if (!stats) return;
   const unit = areaUnit(unitKey);
   const headers = table.closest("table").querySelectorAll("th");
-  headers[1].textContent = `Luas kelas (${unit.label})`;
-  headers[2].textContent = `Area valid (${unit.label})`;
+  headers[1].textContent = t("trendTable.area", unit.label);
+  headers[2].textContent = t("trendTable.valid", unit.label);
   const definition = manifest.classes.find(item => item.code === code);
   const index = manifest.class_order.indexOf(code);
-  const number = new Intl.NumberFormat("id-ID", {maximumFractionDigits: 2});
-  const coverage = new Intl.NumberFormat("id-ID", {maximumFractionDigits: 4});
+  const number = {format: value => formatNumber(value, {maximumFractionDigits: 2})};
+  const coverage = {format: value => formatNumber(value, {maximumFractionDigits: 4})};
   const series = manifest.years.map(year => ({
     year, area: stats.annual_area_ha[year][index] / unit.divisor, valid: stats.annual_valid_ha[year] / unit.divisor,
   }));
@@ -21,7 +22,7 @@ export function renderTrend(container, table, manifest, stats, code, selectedYea
   const chartWidth = Math.max(container.clientWidth, 540);
   svg.setAttribute("viewBox", `0 0 ${chartWidth} 160`);
   svg.setAttribute("role", "group");
-  svg.setAttribute("aria-label", `Grafik luas ${definition.label} di ${stats.region_name}, dalam ${unit.label}.`);
+  svg.setAttribute("aria-label", t("chart.aria", classLabel(definition.code, definition.label), stats.region_name, unit.label));
   const lineColor = `color-mix(in srgb, ${definition.color} 65%, #e6f2d5)`;
   function shape(tag, attributes, text) {
     const node = document.createElementNS(ns, tag);
@@ -37,9 +38,9 @@ export function renderTrend(container, table, manifest, stats, code, selectedYea
     const value = max * i / 4;
     shape("line", {x1: 62, x2: chartWidth - 26, y1: y(value), y2: y(value), stroke: "#3c5141", "stroke-dasharray": "3 6"});
     shape("text", {x: 54, y: y(value) + 4, "text-anchor": "end", "font-size": 13, fill: "#b4c6a9"},
-      new Intl.NumberFormat("id-ID", {notation: "compact", maximumFractionDigits: 1}).format(value));
+      formatNumber(value, {notation: "compact", maximumFractionDigits: 1}));
   }
-  shape("text", {x: 62, y: 12, "font-size": 12, fill: "#b4c6a9"}, `Luas (${unit.label})`);
+  shape("text", {x: 62, y: 12, "font-size": 12, fill: "#b4c6a9"}, t("chart.axis", unit.label));
   const defs = document.createElementNS(ns, "defs");
   const gradient = document.createElementNS(ns, "linearGradient");
   gradient.id = "trend-area-gradient";
@@ -61,7 +62,7 @@ export function renderTrend(container, table, manifest, stats, code, selectedYea
   for (const [label, value, className] of [
     [`${first.year}`, formatArea(first.area * unit.divisor, unitKey), ""],
     [`${last.year}`, formatArea(last.area * unit.divisor, unitKey), ""],
-    [`Perubahan ${first.year}–${last.year}`, `${deltaHa > 0 ? "+" : deltaHa < 0 ? "−" : ""}${formatArea(Math.abs(deltaHa), unitKey)}`, "trend-delta"],
+    [t("chart.delta", first.year, last.year), `${deltaHa > 0 ? "+" : deltaHa < 0 ? "−" : ""}${formatArea(Math.abs(deltaHa), unitKey)}`, "trend-delta"],
   ]) {
     const item = document.createElement("p"); item.className = className;
     const strong = document.createElement("strong"); strong.textContent = value;
@@ -75,7 +76,7 @@ export function renderTrend(container, table, manifest, stats, code, selectedYea
     const dot = shape("circle", {cx: x(point.year), cy: y(point.area), r: selectedYears.includes(point.year) ? 6 : 4,
       fill: selectedYears.includes(point.year) ? "#e7f5cd" : lineColor, stroke: "#1a2721", "stroke-width": 2, tabindex: 0, role: "button",
       "aria-pressed": String(selectedYears.includes(point.year)),
-      "aria-label": `${point.year}, ${number.format(point.area)} ${unit.label}. Pilih tahun ini.`});
+      "aria-label": t("chart.point", point.year, number.format(point.area), unit.label)});
     const title = document.createElementNS(ns, "title");
     title.textContent = `${point.year} · ${number.format(point.area)} ${unit.label}`;
     dot.append(title);
